@@ -1,0 +1,6 @@
+replicaCount: 1
+image:
+  tag: "dev"
+env:
+  LOG_LEVEL: "debug"
+

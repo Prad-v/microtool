@@ -1,0 +1,6 @@
+dependencies:
+- name: temporal
+  repository: https://temporalio.github.io/helm-charts
+  version: 0.41.1
+digest: sha256:b33a5ca1326edec4231d2f56ad16af3981f1e3014cac7eb0e3eeb6e27a815be0
+generated: "2025-12-15T00:27:17.846664-08:00"

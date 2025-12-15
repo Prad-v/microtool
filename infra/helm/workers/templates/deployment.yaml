@@ -1,0 +1,25 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "workers.fullname" . }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      app: {{ include "workers.name" . }}
+  template:
+    metadata:
+      labels:
+        app: {{ include "workers.name" . }}
+    spec:
+      serviceAccountName: {{ include "workers.fullname" . }}
+      containers:
+        - name: worker
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          env:
+            - name: TEMPORAL_NAMESPACE
+              value: {{ .Values.env.TEMPORAL_NAMESPACE | quote }}
+            - name: TEMPORAL_HOSTPORT
+              value: {{ .Values.env.TEMPORAL_HOSTPORT | quote }}
+

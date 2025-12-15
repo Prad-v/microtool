@@ -1,0 +1,31 @@
+name: Helm Version Bump
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bump chart versions (patch) and image tags
+        run: |
+          set -e
+          for chart in infra/helm/workflow-api infra/helm/workflow-portal infra/helm/workers infra/helm/temporal; do
+            yq -i '.version = (.version | split(".") | .[0] + "." + .[1] + "." + ((.[2]|tonumber)+1 | tostring))' $chart/Chart.yaml
+          done
+          # placeholder: update image tags if env IMAGE_TAG provided
+          if [ -n "${IMAGE_TAG:-}" ]; then
+            yq -i ".image.tag = \"${IMAGE_TAG}\"" infra/helm/workflow-api/values.yaml
+            yq -i ".image.tag = \"${IMAGE_TAG}\"" infra/helm/workflow-portal/values.yaml
+            yq -i ".image.tag = \"${IMAGE_TAG}\"" infra/helm/workers/values.yaml
+          fi
+          git config user.name "ci-bot"
+          git config user.email "ci@example.com"
+          git commit -am "chore: bump helm chart versions" || echo "No changes"
+      - name: Push changes
+        if: success()
+        run: |
+          git push
+

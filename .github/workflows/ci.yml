@@ -1,0 +1,34 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+      - name: Backend tests (docker compose)
+        run: |
+          docker compose run --rm tests-backend
+      - name: Frontend tests (docker compose)
+        run: |
+          docker compose run --rm tests-frontend
+      - name: Helm lint (api)
+        run: |
+          helm lint infra/helm/workflow-api || exit 1
+      - name: Helm lint (portal)
+        run: |
+          helm lint infra/helm/workflow-portal || exit 1
+      - name: Helm lint (workers)
+        run: |
+          helm lint infra/helm/workers || exit 1
+      - name: Helm lint (temporal wrapper)
+        run: |
+          helm lint infra/helm/temporal || exit 1
+

@@ -1,0 +1,6 @@
+replicaCount: 1
+image:
+  tag: "dev"
+env:
+  VITE_API_BASE: "http://workflow-api:8000"
+

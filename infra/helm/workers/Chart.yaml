@@ -1,0 +1,7 @@
+apiVersion: v2
+name: workers
+description: Temporal workers for microtool
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+

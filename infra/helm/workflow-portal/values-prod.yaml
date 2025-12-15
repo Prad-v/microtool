@@ -1,0 +1,6 @@
+replicaCount: 2
+image:
+  tag: "v0.1.0"
+env:
+  VITE_API_BASE: "https://workflow-api.example.com"
+

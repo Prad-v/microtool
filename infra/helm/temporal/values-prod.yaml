@@ -1,0 +1,6 @@
+temporal:
+  server:
+    replicaCount: 3
+  web:
+    replicaCount: 2
+

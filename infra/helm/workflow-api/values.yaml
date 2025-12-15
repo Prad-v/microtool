@@ -1,0 +1,22 @@
+replicaCount: 1
+
+image:
+  repository: workflow-api
+  tag: "latest"
+  pullPolicy: IfNotPresent
+
+service:
+  type: ClusterIP
+  port: 8000
+
+env:
+  LOG_LEVEL: "info"
+  DATABASE_URL: "postgresql+asyncpg://workflow:workflow@postgresql:5432/workflow"
+
+postgresql:
+  enabled: true
+  auth:
+    username: workflow
+    password: workflow
+    database: workflow
+

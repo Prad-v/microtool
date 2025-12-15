@@ -1,0 +1,41 @@
+temporal:
+  server:
+    config:
+      persistence:
+        default:
+          driver: sql
+          sql:
+            driver: postgres
+            port: 5432
+            host: temporal-postgresql
+            user: temporal
+            password: temporal
+            database: temporal
+        visibility:
+          driver: sql
+          sql:
+            driver: postgres
+            port: 5432
+            host: temporal-postgresql
+            user: temporal
+            password: temporal
+            database: temporal_visibility
+    metrics:
+      prometheus:
+        enabled: true
+  web:
+    enabled: true
+  cassandra:
+    enabled: false
+  mysql:
+    enabled: false
+  postgresql:
+    enabled: true
+    primary:
+      persistence:
+        enabled: true
+    auth:
+      username: temporal
+      password: temporal
+      database: temporal
+
