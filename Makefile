@@ -59,15 +59,36 @@ deploy-portal: ns
 
 .PHONY: migrate
 migrate:
-	$(KUBECTL) -n $(NS) exec deploy/workflow-api -- alembic upgrade head
+	$(KUBECTL) -n $(NS) exec deploy/workflow-api-api -- alembic upgrade head
+
+.PHONY: test
+test: test-backend test-frontend
+
+.PHONY: test-all
+test-all: test-backend test-frontend test-e2e
 
 .PHONY: test-backend
 test-backend:
+	@echo "🧪 Running backend tests..."
+	$(COMPOSE) build tests-backend
 	$(COMPOSE) run --rm tests-backend
 
 .PHONY: test-frontend
 test-frontend:
+	@echo "🧪 Running frontend unit tests..."
+	$(COMPOSE) build tests-frontend
 	$(COMPOSE) run --rm tests-frontend
+
+.PHONY: test-e2e
+test-e2e:
+	@echo "🧪 Running E2E tests (requires port-forward running)..."
+	cd frontend && npm run test:e2e
+
+.PHONY: test-e2e-docker
+test-e2e-docker:
+	@echo "🧪 Running E2E tests in Docker..."
+	$(COMPOSE) build tests-e2e
+	$(COMPOSE) run --rm tests-e2e
 
 .PHONY: port-api
 port-api:
@@ -76,4 +97,27 @@ port-api:
 .PHONY: port-portal
 port-portal:
 	$(KUBECTL) -n $(NS) port-forward svc/workflow-portal 3000:80
+
+.PHONY: deploy-metallb
+deploy-metallb:
+	$(KUBECTL) apply -f https://raw.githubusercontent.com/metallb/metallb/v0.14.9/config/manifests/metallb-native.yaml
+	$(KUBECTL) wait --namespace metallb-system --for=condition=ready pod --selector=app=metallb --timeout=120s
+	$(KUBECTL) apply -f infra/metallb/config.yaml
+
+.PHONY: deploy-ingress
+deploy-ingress:
+	$(KUBECTL) apply -f infra/istio/
+
+.PHONY: ingress-info
+ingress-info:
+	@echo "Ingress Gateway External IP:"
+	@$(KUBECTL) get svc istio-ingressgateway -n istio-system -o jsonpath='{.status.loadBalancer.ingress[0].ip}'
+	@echo ""
+	@echo ""
+	@echo "Add these entries to /etc/hosts:"
+	@echo "$$($(KUBECTL) get svc istio-ingressgateway -n istio-system -o jsonpath='{.status.loadBalancer.ingress[0].ip}') microtool.internal.example.com microtool-api.internal.example.com"
+	@echo ""
+	@echo "Access URLs:"
+	@echo "  Portal: http://microtool.internal.example.com/"
+	@echo "  API:    http://microtool-api.internal.example.com/docs"
 

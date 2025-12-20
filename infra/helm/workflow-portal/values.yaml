@@ -7,5 +7,5 @@ service:
   type: ClusterIP
   port: 80
 env:
-  VITE_API_BASE: "http://workflow-api:8000"
+  VITE_API_BASE: "http://microtool-api.internal.example.com:8080"
 

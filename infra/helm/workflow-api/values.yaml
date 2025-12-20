@@ -11,10 +11,13 @@ service:
 
 env:
   LOG_LEVEL: "info"
-  DATABASE_URL: "postgresql+asyncpg://workflow:workflow@postgresql:5432/workflow"
+  DATABASE_URL: "postgresql+asyncpg://workflow:workflow@workflow-api-postgresql:5432/workflow"
 
 postgresql:
   enabled: true
+  image:
+    tag: "latest"
+    pullPolicy: Always
   auth:
     username: workflow
     password: workflow

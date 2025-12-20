@@ -1,6 +1,6 @@
-import React, { FormEvent, useEffect, useState } from "react";
-import { ToolRegistry } from "./components/ToolRegistry";
-import { UserGuide } from "./components/UserGuide";
+import { FormEvent, useEffect, useState } from "react";
+import "./index.css";
+import ScriptsPage from "./components/ScriptsPage";
 
 type WorkflowDefinition = {
   id: string;
@@ -11,15 +11,38 @@ type WorkflowDefinition = {
   tags: string[];
 };
 
+type WorkflowRun = {
+  id: string;
+  status: string;
+  workflow_definition_id: string;
+  created_at?: string;
+};
+
+type Approval = {
+  id: string;
+  gate_name: string;
+  status: string;
+  workflow_run_id: string;
+};
+
+type Schedule = {
+  id: string;
+  name: string;
+  type: string;
+  state: string;
+};
+
 const apiBase = import.meta.env.VITE_API_BASE || "http://localhost:8000";
 
 export default function App() {
+  const [activeTab, setActiveTab] = useState<"workflows" | "runs" | "schedules" | "scripts">("workflows");
   const [items, setItems] = useState<WorkflowDefinition[]>([]);
-  const [runs, setRuns] = useState<any[]>([]);
-  const [approvals, setApprovals] = useState<any[]>([]);
-  const [schedules, setSchedules] = useState<any[]>([]);
+  const [runs, setRuns] = useState<WorkflowRun[]>([]);
+  const [approvals, setApprovals] = useState<Approval[]>([]);
+  const [schedules, setSchedules] = useState<Schedule[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [runSubmitting, setRunSubmitting] = useState(false);
   const [form, setForm] = useState({
@@ -52,7 +75,7 @@ export default function App() {
     setError(null);
     try {
       const resp = await fetch(`${apiBase}/api/workflows`);
-      if (!resp.ok) throw new Error(`Failed to load (${resp.status})`);
+      if (!resp.ok) throw new Error(`Failed to load workflows (${resp.status})`);
       const data = await resp.json();
       setItems(data);
     } catch (err: any) {
@@ -99,16 +122,14 @@ export default function App() {
     e.preventDefault();
     setSubmitting(true);
     setError(null);
+    setSuccess(null);
     try {
       const payload = {
         name: form.name,
         owner_team: form.owner_team,
         description: form.description || null,
         risk_tier: form.risk_tier || null,
-        tags: form.tags
-          .split(",")
-          .map((t) => t.trim())
-          .filter(Boolean),
+        tags: form.tags.split(",").map((t) => t.trim()).filter(Boolean),
       };
       const resp = await fetch(`${apiBase}/api/workflows`, {
         method: "POST",
@@ -117,7 +138,9 @@ export default function App() {
       });
       if (!resp.ok) throw new Error(`Create failed (${resp.status})`);
       setForm({ name: "", owner_team: "", description: "", risk_tier: "", tags: "" });
+      setSuccess("Workflow created successfully!");
       await fetchWorkflows();
+      setTimeout(() => setSuccess(null), 3000);
     } catch (err: any) {
       setError(err.message);
     } finally {
@@ -147,7 +170,9 @@ export default function App() {
         }),
       });
       if (!resp.ok) throw new Error(`Run create failed (${resp.status})`);
+      setSuccess("Run started successfully!");
       await fetchRuns();
+      setTimeout(() => setSuccess(null), 3000);
     } catch (err: any) {
       setError(err.message);
     } finally {
@@ -162,9 +187,7 @@ export default function App() {
       const scope = scheduleForm.scope ? JSON.parse(scheduleForm.scope) : {};
       const params = scheduleForm.params ? JSON.parse(scheduleForm.params) : {};
       const versionNumber = Number(scheduleForm.version || "1");
-      const versionResp = await fetch(
-        `${apiBase}/api/workflows/${scheduleForm.definition_id}/versions/${versionNumber}`
-      );
+      const versionResp = await fetch(`${apiBase}/api/workflows/${scheduleForm.definition_id}/versions/${versionNumber}`);
       if (!versionResp.ok) throw new Error(`Version lookup failed (${versionResp.status})`);
       const versionBody = await versionResp.json();
       const resp = await fetch(`${apiBase}/api/schedules`, {
@@ -185,20 +208,44 @@ export default function App() {
       });
       if (!resp.ok) throw new Error(`Schedule create failed (${resp.status})`);
       setScheduleForm({
-        name: "",
-        definition_id: "",
-        version: "1",
-        type: "one_time",
-        overlap_policy: "skip",
-        params: "{}",
-        scope: "{}",
-        cron_expr: "",
-        interval_seconds: "",
+        name: "", definition_id: "", version: "1", type: "one_time",
+        overlap_policy: "skip", params: "{}", scope: "{}", cron_expr: "", interval_seconds: "",
       });
+      setSuccess("Schedule created successfully!");
       await fetchSchedules();
+      setTimeout(() => setSuccess(null), 3000);
     } catch (err: any) {
       setError(err.message);
     }
+  };
+
+  const copyToClipboard = (text: string) => {
+    navigator.clipboard.writeText(text);
+    setSuccess("Copied to clipboard!");
+    setTimeout(() => setSuccess(null), 2000);
+  };
+
+  const getStatusBadge = (status: string) => {
+    const statusMap: Record<string, string> = {
+      pending: "badge-warning",
+      running: "badge-info",
+      completed: "badge-success",
+      failed: "badge-danger",
+      active: "badge-success",
+      paused: "badge-warning",
+    };
+    return statusMap[status?.toLowerCase()] || "badge-neutral";
+  };
+
+  const getRiskBadge = (risk: string | null | undefined) => {
+    if (!risk) return null;
+    const riskMap: Record<string, string> = {
+      low: "badge-success",
+      medium: "badge-warning",
+      high: "badge-danger",
+      critical: "badge-danger",
+    };
+    return riskMap[risk.toLowerCase()] || "badge-neutral";
   };
 
   useEffect(() => {
@@ -209,250 +256,435 @@ export default function App() {
   }, []);
 
   return (
-    <main style={{ padding: "1.5rem", fontFamily: "Inter, system-ui, sans-serif" }}>
-      <h1>Workflow Catalog</h1>
-      <p>Browse workflow definitions and their owners.</p>
+    <div className="app-container">
+      {/* Header */}
+      <header className="app-header">
+        <h1 className="app-title">⚡ Workflow Portal</h1>
+        <p className="app-subtitle">Create, manage, and monitor your workflow automations</p>
+      </header>
 
-      <section style={{ marginBottom: "1.5rem" }}>
-        <h2>Create Workflow Definition</h2>
-        <form onSubmit={handleSubmit} style={{ display: "grid", gap: "0.5rem", maxWidth: "480px" }}>
-          <label>
-            Name
-            <input
-              aria-label="name"
-              required
-              value={form.name}
-              onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-            />
-          </label>
-          <label>
-            Owner Team
-            <input
-              aria-label="owner_team"
-              required
-              value={form.owner_team}
-              onChange={(e) => setForm((f) => ({ ...f, owner_team: e.target.value }))}
-            />
-          </label>
-          <label>
-            Description
-            <input
-              aria-label="description"
-              value={form.description}
-              onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
-            />
-          </label>
-          <label>
-            Risk Tier
-            <input
-              aria-label="risk_tier"
-              value={form.risk_tier}
-              onChange={(e) => setForm((f) => ({ ...f, risk_tier: e.target.value }))}
-            />
-          </label>
-          <label>
-            Tags (comma separated)
-            <input
-              aria-label="tags"
-              value={form.tags}
-              onChange={(e) => setForm((f) => ({ ...f, tags: e.target.value }))}
-            />
-          </label>
-          <button type="submit" disabled={submitting}>
-            {submitting ? "Saving..." : "Create"}
-          </button>
-        </form>
-      </section>
-
-      <button onClick={fetchWorkflows} disabled={loading} style={{ marginBottom: "1rem" }}>
-        {loading ? "Refreshing..." : "Refresh"}
-      </button>
-      {error && <div style={{ color: "red" }}>Error: {error}</div>}
-      {items.length === 0 && !loading && <div>No workflows yet.</div>}
-      <ul>
-        {items.map((wf) => (
-          <li key={wf.id} style={{ marginBottom: "0.5rem" }}>
-            <strong>{wf.name}</strong> — {wf.owner_team}
-            {wf.risk_tier ? ` (risk: ${wf.risk_tier})` : ""} {wf.description ? `— ${wf.description}` : ""}
-            {wf.tags?.length ? <span> — tags: {wf.tags.join(", ")}</span> : null}
-          </li>
-        ))}
-      </ul>
-
-      <section style={{ marginTop: "2rem" }}>
-        <h2>Run Now</h2>
-        <form onSubmit={handleRunSubmit} style={{ display: "grid", gap: "0.5rem", maxWidth: "480px" }}>
-          <label>
-            Workflow Definition ID
-            <input
-              aria-label="definition_id"
-              required
-              value={runForm.definition_id}
-              onChange={(e) => setRunForm((f) => ({ ...f, definition_id: e.target.value }))}
-            />
-          </label>
-          <label>
-            Version
-            <input
-              aria-label="version"
-              required
-              value={runForm.version}
-              onChange={(e) => setRunForm((f) => ({ ...f, version: e.target.value }))}
-            />
-          </label>
-          <label>
-            Scope (JSON)
-            <textarea
-              aria-label="scope"
-              rows={3}
-              value={runForm.scope}
-              onChange={(e) => setRunForm((f) => ({ ...f, scope: e.target.value }))}
-            />
-          </label>
-          <label>
-            Params (JSON)
-            <textarea
-              aria-label="params"
-              rows={3}
-              value={runForm.params}
-              onChange={(e) => setRunForm((f) => ({ ...f, params: e.target.value }))}
-            />
-          </label>
-          <button type="submit" disabled={runSubmitting}>
-            {runSubmitting ? "Submitting..." : "Start Run"}
-          </button>
-        </form>
-        <div style={{ marginTop: "1rem" }}>
-          <h3>Recent Runs</h3>
-          {runs.length === 0 && <div>No runs yet.</div>}
-          <ul>
-            {runs.map((r) => (
-              <li key={r.id}>
-                {r.id} — status: {r.status}
-              </li>
-            ))}
-          </ul>
+      {/* Stats */}
+      <div className="stats-grid">
+        <div className="stat-card">
+          <div className="stat-value">{items.length}</div>
+          <div className="stat-label">Workflows</div>
         </div>
-      </section>
-
-      <section style={{ marginTop: "2rem" }}>
-        <h2>Approvals Inbox</h2>
-        {approvals.length === 0 && <div>No approvals.</div>}
-        <ul>
-          {approvals.map((a) => (
-            <li key={a.id}>
-              {a.gate_name} — status: {a.status} — run: {a.workflow_run_id}
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <section style={{ marginTop: "2rem" }}>
-        <h2>Schedules</h2>
-        <form onSubmit={handleScheduleSubmit} style={{ display: "grid", gap: "0.5rem", maxWidth: "480px" }}>
-          <label>
-            Name
-            <input
-              aria-label="schedule_name"
-              required
-              value={scheduleForm.name}
-              onChange={(e) => setScheduleForm((f) => ({ ...f, name: e.target.value }))}
-            />
-          </label>
-          <label>
-            Workflow Definition ID
-            <input
-              aria-label="schedule_definition_id"
-              required
-              value={scheduleForm.definition_id}
-              onChange={(e) => setScheduleForm((f) => ({ ...f, definition_id: e.target.value }))}
-            />
-          </label>
-          <label>
-            Version
-            <input
-              aria-label="schedule_version"
-              required
-              value={scheduleForm.version}
-              onChange={(e) => setScheduleForm((f) => ({ ...f, version: e.target.value }))}
-            />
-          </label>
-          <label>
-            Type
-            <select
-              aria-label="schedule_type"
-              value={scheduleForm.type}
-              onChange={(e) => setScheduleForm((f) => ({ ...f, type: e.target.value }))}
-            >
-              <option value="one_time">one_time</option>
-              <option value="cron">cron</option>
-              <option value="interval">interval</option>
-            </select>
-          </label>
-          <label>
-            Overlap Policy
-            <select
-              aria-label="schedule_overlap_policy"
-              value={scheduleForm.overlap_policy}
-              onChange={(e) => setScheduleForm((f) => ({ ...f, overlap_policy: e.target.value }))}
-            >
-              <option value="skip">skip</option>
-              <option value="buffer">buffer</option>
-              <option value="cancel_old">cancel_old</option>
-              <option value="allow_all">allow_all</option>
-            </select>
-          </label>
-          <label>
-            Cron Expr (for cron)
-            <input
-              aria-label="schedule_cron"
-              value={scheduleForm.cron_expr}
-              onChange={(e) => setScheduleForm((f) => ({ ...f, cron_expr: e.target.value }))}
-            />
-          </label>
-          <label>
-            Interval Seconds (for interval)
-            <input
-              aria-label="schedule_interval"
-              value={scheduleForm.interval_seconds}
-              onChange={(e) => setScheduleForm((f) => ({ ...f, interval_seconds: e.target.value }))}
-            />
-          </label>
-          <label>
-            Scope (JSON)
-            <textarea
-              aria-label="schedule_scope"
-              rows={3}
-              value={scheduleForm.scope}
-              onChange={(e) => setScheduleForm((f) => ({ ...f, scope: e.target.value }))}
-            />
-          </label>
-          <label>
-            Params (JSON)
-            <textarea
-              aria-label="schedule_params"
-              rows={3}
-              value={scheduleForm.params}
-              onChange={(e) => setScheduleForm((f) => ({ ...f, params: e.target.value }))}
-            />
-          </label>
-          <button type="submit">Create Schedule</button>
-        </form>
-        <div style={{ marginTop: "1rem" }}>
-          {schedules.length === 0 && <div>No schedules.</div>}
-          <ul>
-            {schedules.map((s) => (
-              <li key={s.id}>
-                {s.name} — {s.type} — state: {s.state}
-              </li>
-            ))}
-          </ul>
+        <div className="stat-card">
+          <div className="stat-value">{runs.length}</div>
+          <div className="stat-label">Runs</div>
         </div>
-      </section>
+        <div className="stat-card">
+          <div className="stat-value">{schedules.length}</div>
+          <div className="stat-label">Schedules</div>
+        </div>
+        <div className="stat-card">
+          <div className="stat-value">{approvals.length}</div>
+          <div className="stat-label">Approvals</div>
+        </div>
+      </div>
 
-      <ToolRegistry />
-      <UserGuide />
-    </main>
+      {/* Alerts */}
+      {error && (
+        <div className="alert alert-error">
+          <span>⚠️</span>
+          <span>{error}</span>
+          <button className="copy-btn" onClick={() => setError(null)} style={{ marginLeft: "auto" }}>✕</button>
+        </div>
+      )}
+      {success && (
+        <div className="alert alert-success">
+          <span>✓</span>
+          <span>{success}</span>
+        </div>
+      )}
+
+      {/* Tabs */}
+      <div className="tabs">
+        <button className={`tab ${activeTab === "workflows" ? "active" : ""}`} onClick={() => setActiveTab("workflows")}>
+          📋 Workflows
+        </button>
+        <button className={`tab ${activeTab === "runs" ? "active" : ""}`} onClick={() => setActiveTab("runs")}>
+          ▶️ Runs
+        </button>
+        <button className={`tab ${activeTab === "schedules" ? "active" : ""}`} onClick={() => setActiveTab("schedules")}>
+          📅 Schedules
+        </button>
+        <button className={`tab ${activeTab === "scripts" ? "active" : ""}`} onClick={() => setActiveTab("scripts")}>
+          🐍 Scripts
+        </button>
+      </div>
+
+      {/* Workflows Tab */}
+      {activeTab === "workflows" && (
+        <div className="dashboard-grid">
+          {/* Create Workflow Card */}
+          <div className="card">
+            <div className="card-header">
+              <div className="card-icon">📝</div>
+              <h2 className="card-title">Create Workflow</h2>
+            </div>
+            <form onSubmit={handleSubmit}>
+              <div className="form-row">
+                <div className="form-group">
+                  <label className="form-label">Name *</label>
+                  <input
+                    type="text"
+                    className="form-input"
+                    placeholder="my-workflow"
+                    aria-label="name"
+                    required
+                    value={form.name}
+                    onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+                  />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Owner Team *</label>
+                  <input
+                    type="text"
+                    className="form-input"
+                    placeholder="platform-team"
+                    aria-label="owner_team"
+                    required
+                    value={form.owner_team}
+                    onChange={(e) => setForm((f) => ({ ...f, owner_team: e.target.value }))}
+                  />
+                </div>
+              </div>
+              <div className="form-group">
+                <label className="form-label">Description</label>
+                <input
+                  type="text"
+                  className="form-input"
+                  placeholder="What does this workflow do?"
+                  aria-label="description"
+                  value={form.description}
+                  onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
+                />
+              </div>
+              <div className="form-row">
+                <div className="form-group">
+                  <label className="form-label">Risk Tier</label>
+                  <select
+                    className="form-select"
+                    aria-label="risk_tier"
+                    value={form.risk_tier}
+                    onChange={(e) => setForm((f) => ({ ...f, risk_tier: e.target.value }))}
+                  >
+                    <option value="">Select risk tier</option>
+                    <option value="low">Low</option>
+                    <option value="medium">Medium</option>
+                    <option value="high">High</option>
+                    <option value="critical">Critical</option>
+                  </select>
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Tags (comma separated)</label>
+                  <input
+                    type="text"
+                    className="form-input"
+                    placeholder="automation, daily"
+                    aria-label="tags"
+                    value={form.tags}
+                    onChange={(e) => setForm((f) => ({ ...f, tags: e.target.value }))}
+                  />
+                </div>
+              </div>
+              <button type="submit" className="btn btn-primary" disabled={submitting} style={{ marginTop: "0.5rem" }}>
+                {submitting ? <><span className="spinner"></span> Creating...</> : "✨ Create Workflow"}
+              </button>
+            </form>
+          </div>
+
+          {/* Workflow List Card */}
+          <div className="card">
+            <div className="card-header">
+              <div className="card-icon">📋</div>
+              <h2 className="card-title">Workflows</h2>
+              <button className="btn btn-secondary btn-sm" onClick={fetchWorkflows} disabled={loading} style={{ marginLeft: "auto" }}>
+                {loading ? <span className="spinner"></span> : "🔄 Refresh"}
+              </button>
+            </div>
+            {items.length === 0 ? (
+              <div className="empty-state">
+                <div className="empty-state-icon">📭</div>
+                <p className="empty-state-text">No workflows yet. Create your first one!</p>
+              </div>
+            ) : (
+              <ul className="list">
+                {items.map((wf) => (
+                  <li key={wf.id} className="list-item">
+                    <div className="list-item-content">
+                      <div className="list-item-title">{wf.name}</div>
+                      <div className="list-item-meta">
+                        <span>👥 {wf.owner_team}</span>
+                        {wf.risk_tier && <span className={`badge ${getRiskBadge(wf.risk_tier)}`}>{wf.risk_tier}</span>}
+                      </div>
+                      {wf.description && <div style={{ fontSize: "0.8rem", color: "var(--text-secondary)", marginTop: "0.25rem" }}>{wf.description}</div>}
+                      {wf.tags?.length > 0 && (
+                        <div style={{ marginTop: "0.5rem" }}>
+                          {wf.tags.map((tag) => <span key={tag} className="tag">{tag}</span>)}
+                        </div>
+                      )}
+                    </div>
+                    <button className="copy-btn" onClick={() => copyToClipboard(wf.id)}>Copy ID</button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Runs Tab */}
+      {activeTab === "runs" && (
+        <div className="dashboard-grid">
+          {/* Start Run Card */}
+          <div className="card">
+            <div className="card-header">
+              <div className="card-icon">▶️</div>
+              <h2 className="card-title">Start New Run</h2>
+            </div>
+            <form onSubmit={handleRunSubmit}>
+              <div className="form-row">
+                <div className="form-group">
+                  <label className="form-label">Workflow ID *</label>
+                  <input
+                    type="text"
+                    className="form-input"
+                    placeholder="Enter workflow ID"
+                    aria-label="definition_id"
+                    required
+                    value={runForm.definition_id}
+                    onChange={(e) => setRunForm((f) => ({ ...f, definition_id: e.target.value }))}
+                  />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Version</label>
+                  <input
+                    type="text"
+                    className="form-input"
+                    placeholder="1"
+                    aria-label="version"
+                    value={runForm.version}
+                    onChange={(e) => setRunForm((f) => ({ ...f, version: e.target.value }))}
+                  />
+                </div>
+              </div>
+              <div className="form-group">
+                <label className="form-label">Scope (JSON)</label>
+                <textarea
+                  className="form-textarea"
+                  aria-label="scope"
+                  rows={2}
+                  value={runForm.scope}
+                  onChange={(e) => setRunForm((f) => ({ ...f, scope: e.target.value }))}
+                />
+              </div>
+              <div className="form-group">
+                <label className="form-label">Params (JSON)</label>
+                <textarea
+                  className="form-textarea"
+                  aria-label="params"
+                  rows={2}
+                  value={runForm.params}
+                  onChange={(e) => setRunForm((f) => ({ ...f, params: e.target.value }))}
+                />
+              </div>
+              <button type="submit" className="btn btn-primary" disabled={runSubmitting}>
+                {runSubmitting ? <><span className="spinner"></span> Starting...</> : "🚀 Start Run"}
+              </button>
+            </form>
+          </div>
+
+          {/* Recent Runs Card */}
+          <div className="card">
+            <div className="card-header">
+              <div className="card-icon">📊</div>
+              <h2 className="card-title">Recent Runs</h2>
+              <button className="btn btn-secondary btn-sm" onClick={fetchRuns} style={{ marginLeft: "auto" }}>🔄 Refresh</button>
+            </div>
+            {runs.length === 0 ? (
+              <div className="empty-state">
+                <div className="empty-state-icon">🏃</div>
+                <p className="empty-state-text">No runs yet. Start your first run!</p>
+              </div>
+            ) : (
+              <ul className="list">
+                {runs.map((run) => (
+                  <li key={run.id} className="list-item">
+                    <div className="list-item-content">
+                      <div className="list-item-title" style={{ fontFamily: "monospace", fontSize: "0.8rem" }}>{run.id.slice(0, 8)}...</div>
+                      <div className="list-item-meta">
+                        <span className={`badge ${getStatusBadge(run.status)}`}>{run.status}</span>
+                      </div>
+                    </div>
+                    <button className="copy-btn" onClick={() => copyToClipboard(run.id)}>Copy ID</button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          {/* Approvals Card */}
+          <div className="card section-full">
+            <div className="card-header">
+              <div className="card-icon">✋</div>
+              <h2 className="card-title">Approvals Inbox</h2>
+            </div>
+            {approvals.length === 0 ? (
+              <div className="empty-state">
+                <div className="empty-state-icon">✅</div>
+                <p className="empty-state-text">No pending approvals</p>
+              </div>
+            ) : (
+              <ul className="list">
+                {approvals.map((a) => (
+                  <li key={a.id} className="list-item">
+                    <div className="list-item-content">
+                      <div className="list-item-title">{a.gate_name}</div>
+                      <div className="list-item-meta">
+                        <span className={`badge ${getStatusBadge(a.status)}`}>{a.status}</span>
+                        <span>Run: {a.workflow_run_id.slice(0, 8)}...</span>
+                      </div>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Schedules Tab */}
+      {activeTab === "schedules" && (
+        <div className="dashboard-grid">
+          {/* Create Schedule Card */}
+          <div className="card">
+            <div className="card-header">
+              <div className="card-icon">📅</div>
+              <h2 className="card-title">Create Schedule</h2>
+            </div>
+            <form onSubmit={handleScheduleSubmit}>
+              <div className="form-row">
+                <div className="form-group">
+                  <label className="form-label">Name *</label>
+                  <input
+                    type="text"
+                    className="form-input"
+                    placeholder="daily-sync"
+                    aria-label="schedule_name"
+                    required
+                    value={scheduleForm.name}
+                    onChange={(e) => setScheduleForm((f) => ({ ...f, name: e.target.value }))}
+                  />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Workflow ID *</label>
+                  <input
+                    type="text"
+                    className="form-input"
+                    placeholder="Enter workflow ID"
+                    aria-label="schedule_definition_id"
+                    required
+                    value={scheduleForm.definition_id}
+                    onChange={(e) => setScheduleForm((f) => ({ ...f, definition_id: e.target.value }))}
+                  />
+                </div>
+              </div>
+              <div className="form-row">
+                <div className="form-group">
+                  <label className="form-label">Type</label>
+                  <select
+                    className="form-select"
+                    aria-label="schedule_type"
+                    value={scheduleForm.type}
+                    onChange={(e) => setScheduleForm((f) => ({ ...f, type: e.target.value }))}
+                  >
+                    <option value="one_time">One Time</option>
+                    <option value="cron">Cron</option>
+                    <option value="interval">Interval</option>
+                  </select>
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Overlap Policy</label>
+                  <select
+                    className="form-select"
+                    aria-label="schedule_overlap_policy"
+                    value={scheduleForm.overlap_policy}
+                    onChange={(e) => setScheduleForm((f) => ({ ...f, overlap_policy: e.target.value }))}
+                  >
+                    <option value="skip">Skip</option>
+                    <option value="buffer">Buffer</option>
+                    <option value="cancel_old">Cancel Old</option>
+                    <option value="allow_all">Allow All</option>
+                  </select>
+                </div>
+              </div>
+              {scheduleForm.type === "cron" && (
+                <div className="form-group">
+                  <label className="form-label">Cron Expression</label>
+                  <input
+                    type="text"
+                    className="form-input"
+                    placeholder="0 9 * * *"
+                    aria-label="schedule_cron"
+                    value={scheduleForm.cron_expr}
+                    onChange={(e) => setScheduleForm((f) => ({ ...f, cron_expr: e.target.value }))}
+                  />
+                </div>
+              )}
+              {scheduleForm.type === "interval" && (
+                <div className="form-group">
+                  <label className="form-label">Interval (seconds)</label>
+                  <input
+                    type="number"
+                    className="form-input"
+                    placeholder="3600"
+                    aria-label="schedule_interval"
+                    value={scheduleForm.interval_seconds}
+                    onChange={(e) => setScheduleForm((f) => ({ ...f, interval_seconds: e.target.value }))}
+                  />
+                </div>
+              )}
+              <button type="submit" className="btn btn-primary">📅 Create Schedule</button>
+            </form>
+          </div>
+
+          {/* Schedules List Card */}
+          <div className="card">
+            <div className="card-header">
+              <div className="card-icon">⏰</div>
+              <h2 className="card-title">Active Schedules</h2>
+              <button className="btn btn-secondary btn-sm" onClick={fetchSchedules} style={{ marginLeft: "auto" }}>🔄 Refresh</button>
+            </div>
+            {schedules.length === 0 ? (
+              <div className="empty-state">
+                <div className="empty-state-icon">📆</div>
+                <p className="empty-state-text">No schedules yet. Create one to automate runs!</p>
+              </div>
+            ) : (
+              <ul className="list">
+                {schedules.map((s) => (
+                  <li key={s.id} className="list-item">
+                    <div className="list-item-content">
+                      <div className="list-item-title">{s.name}</div>
+                      <div className="list-item-meta">
+                        <span className="badge badge-neutral">{s.type}</span>
+                        <span className={`badge ${getStatusBadge(s.state)}`}>{s.state}</span>
+                      </div>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Scripts Tab */}
+      {activeTab === "scripts" && (
+        <ScriptsPage />
+      )}
+    </div>
   );
 }
-

@@ -1,3 +1,25 @@
+# PostgreSQL subchart configuration
+postgresql:
+  enabled: true
+  image:
+    tag: "latest"
+    pullPolicy: Always
+  auth:
+    username: temporal
+    password: temporal
+    database: temporal
+  primary:
+    persistence:
+      enabled: true
+      size: 1Gi
+  # Create additional database for visibility
+  initdb:
+    scripts:
+      init-visibility-db.sql: |
+        CREATE DATABASE temporal_visibility;
+        GRANT ALL PRIVILEGES ON DATABASE temporal_visibility TO temporal;
+
+# Temporal chart configuration
 temporal:
   server:
     config:
@@ -5,7 +27,7 @@ temporal:
         default:
           driver: sql
           sql:
-            driver: postgres
+            driver: postgres12
             port: 5432
             host: temporal-postgresql
             user: temporal
@@ -14,7 +36,7 @@ temporal:
         visibility:
           driver: sql
           sql:
-            driver: postgres
+            driver: postgres12
             port: 5432
             host: temporal-postgresql
             user: temporal
@@ -27,15 +49,9 @@ temporal:
     enabled: true
   cassandra:
     enabled: false
-  mysql:
+  elasticsearch:
     enabled: false
-  postgresql:
-    enabled: true
-    primary:
-      persistence:
-        enabled: true
-    auth:
-      username: temporal
-      password: temporal
-      database: temporal
-
+  prometheus:
+    enabled: false
+  grafana:
+    enabled: false

@@ -3,11 +3,10 @@ version: "3.9"
 services:
   backend:
     environment:
-      - LOG_LEVEL=debug
+      LOG_LEVEL: debug
     volumes:
       - ./backend:/app
 
   frontend:
     volumes:
       - ./frontend:/app
-

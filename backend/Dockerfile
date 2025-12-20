@@ -10,6 +10,8 @@ RUN apt-get update && apt-get install -y build-essential curl && rm -rf /var/lib
 
 COPY pyproject.toml .
 COPY app ./app
+COPY alembic.ini .
+COPY alembic ./alembic
 
 # Install app with dependencies (editable not required; wheel build is fine for this simple setup)
 RUN pip install --upgrade pip && pip install .

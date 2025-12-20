@@ -126,3 +126,44 @@ class Tool(Base):
     output_schema = Column(JSON, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 
+
+class Script(Base):
+    """Stores user-defined scripts that can be executed as workflows."""
+    __tablename__ = "scripts"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    name = Column(String(255), unique=True, nullable=False)
+    description = Column(Text, nullable=True)
+    language = Column(String(32), nullable=False, default="python")  # python | typescript
+    code = Column(Text, nullable=False)
+    input_schema = Column(JSON, nullable=True)  # JSON Schema for inputs
+    output_schema = Column(JSON, nullable=True)  # JSON Schema for outputs
+    owner_team = Column(String(255), nullable=True)
+    tags = Column(Text, nullable=True)  # comma separated
+    is_published = Column(String(8), nullable=False, default="false")  # true | false
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+    created_by = Column(String(255), nullable=True)
+
+    executions = relationship("ScriptExecution", back_populates="script", cascade="all, delete")
+
+
+class ScriptExecution(Base):
+    """Stores execution history for scripts."""
+    __tablename__ = "script_executions"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    script_id = Column(UUID(as_uuid=True), ForeignKey("scripts.id"), nullable=False)
+    input_json = Column(JSON, nullable=True)
+    output_json = Column(JSON, nullable=True)
+    logs = Column(Text, nullable=True)
+    status = Column(String(32), nullable=False, default="pending")  # pending | running | completed | failed
+    error_message = Column(Text, nullable=True)
+    started_at = Column(DateTime, nullable=True)
+    completed_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    requested_by = Column(String(255), nullable=True)
+    temporal_workflow_id = Column(String(255), nullable=True)
+    temporal_run_id = Column(String(255), nullable=True)
+
+    script = relationship("Script", back_populates="executions")

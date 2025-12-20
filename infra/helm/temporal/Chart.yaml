@@ -8,4 +8,8 @@ dependencies:
   - name: temporal
     version: "~0.41.0"
     repository: "https://temporalio.github.io/helm-charts"
+  - name: postgresql
+    version: "16.4.13"
+    repository: "https://charts.bitnami.com/bitnami"
+    condition: postgresql.enabled
 

@@ -1,0 +1,19 @@
+apiVersion: networking.istio.io/v1alpha3
+kind: VirtualService
+metadata:
+  name: microtool-api
+  namespace: microtool
+spec:
+  hosts:
+    - "microtool-api.internal.example.com"
+  gateways:
+    - microtool-gateway
+  http:
+    - match:
+        - uri:
+            prefix: /
+      route:
+        - destination:
+            host: workflow-api-api.microtool.svc.cluster.local
+            port:
+              number: 8000

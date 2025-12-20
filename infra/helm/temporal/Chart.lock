@@ -2,5 +2,8 @@ dependencies:
 - name: temporal
   repository: https://temporalio.github.io/helm-charts
   version: 0.41.1
-digest: sha256:b33a5ca1326edec4231d2f56ad16af3981f1e3014cac7eb0e3eeb6e27a815be0
-generated: "2025-12-15T00:27:17.846664-08:00"
+- name: postgresql
+  repository: https://charts.bitnami.com/bitnami
+  version: 16.4.13
+digest: sha256:ae3dc8e834185915cac7b041b9181cbeea196a0b4b01c9347d1fed4ec24c3df6
+generated: "2025-12-15T22:26:35.199358-08:00"
