@@ -11,6 +11,14 @@ class WorkflowDefinitionCreate(BaseModel):
     owner_team: str
     risk_tier: Optional[str] = None
     tags: list[str] = Field(default_factory=list)
+    script_id: Optional[UUID] = None
+
+
+class WorkflowDefinitionUpdate(BaseModel):
+    description: Optional[str] = None
+    risk_tier: Optional[str] = None
+    tags: Optional[list[str]] = None
+    script_id: Optional[UUID] = None
 
 
 class WorkflowDefinitionOut(BaseModel):
@@ -20,6 +28,8 @@ class WorkflowDefinitionOut(BaseModel):
     owner_team: str
     risk_tier: Optional[str] = None
     tags: list[str] = Field(default_factory=list)
+    script_id: Optional[UUID] = None
+    script_name: Optional[str] = None
     created_at: datetime
     created_by: Optional[str] = None
 

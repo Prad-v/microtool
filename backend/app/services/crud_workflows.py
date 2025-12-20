@@ -4,17 +4,25 @@ from uuid import UUID
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.db.models import WorkflowDefinition, WorkflowVersion
 
 
 async def list_definitions(session: AsyncSession) -> Iterable[WorkflowDefinition]:
-    result = await session.execute(select(WorkflowDefinition))
+    result = await session.execute(
+        select(WorkflowDefinition).options(selectinload(WorkflowDefinition.script))
+    )
     return result.scalars().all()
 
 
 async def get_definition(session: AsyncSession, definition_id: UUID) -> Optional[WorkflowDefinition]:
-    return await session.get(WorkflowDefinition, definition_id)
+    result = await session.execute(
+        select(WorkflowDefinition)
+        .options(selectinload(WorkflowDefinition.script))
+        .where(WorkflowDefinition.id == definition_id)
+    )
+    return result.scalar_one_or_none()
 
 
 async def get_definition_by_name(session: AsyncSession, name: str) -> Optional[WorkflowDefinition]:
@@ -30,6 +38,7 @@ async def create_definition(
     owner_team: str,
     risk_tier: str | None,
     tags: list[str],
+    script_id: UUID | None = None,
     created_by: str | None,
 ) -> WorkflowDefinition:
     existing = await get_definition_by_name(session, name)
@@ -42,9 +51,36 @@ async def create_definition(
         owner_team=owner_team,
         risk_tier=risk_tier,
         tags=",".join(tags) if tags else "",
+        script_id=script_id,
         created_by=created_by,
     )
     session.add(definition)
+    await session.flush()
+    return definition
+
+
+async def update_definition(
+    session: AsyncSession,
+    *,
+    definition_id: UUID,
+    description: str | None = None,
+    risk_tier: str | None = None,
+    tags: list[str] | None = None,
+    script_id: UUID | None = None,
+) -> WorkflowDefinition:
+    definition = await get_definition(session, definition_id)
+    if not definition:
+        raise ValueError("Workflow not found")
+
+    if description is not None:
+        definition.description = description
+    if risk_tier is not None:
+        definition.risk_tier = risk_tier if risk_tier else None
+    if tags is not None:
+        definition.tags = ",".join(tags) if tags else ""
+    if script_id is not None:
+        definition.script_id = script_id if str(script_id) else None
+
     await session.flush()
     return definition
 

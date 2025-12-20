@@ -17,10 +17,12 @@ class WorkflowDefinition(Base):
     owner_team = Column(String(255), nullable=False)
     risk_tier = Column(String(64), nullable=True)
     tags = Column(Text, nullable=True)  # comma separated for v1
+    script_id = Column(UUID(as_uuid=True), ForeignKey("scripts.id"), nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
     created_by = Column(String(255), nullable=True)
 
     versions = relationship("WorkflowVersion", back_populates="definition", cascade="all, delete")
+    script = relationship("Script")
 
 
 class WorkflowVersion(Base):

@@ -49,6 +49,13 @@ deploy-workers: ns
 		--set image.tag=$(IMAGE_TAG) \
 		--wait
 
+.PHONY: deploy-mcp
+deploy-mcp: ns
+	$(HELM) upgrade --install mcp-server infra/helm/mcp-server \
+		-n $(NS) \
+		--set image.tag=$(IMAGE_TAG) \
+		--wait
+
 .PHONY: deploy-portal
 deploy-portal: ns
 	$(HELM) upgrade --install workflow-portal infra/helm/workflow-portal \
@@ -120,4 +127,14 @@ ingress-info:
 	@echo "Access URLs:"
 	@echo "  Portal: http://microtool.internal.example.com/"
 	@echo "  API:    http://microtool-api.internal.example.com/docs"
+
+.PHONY: mcp-server
+mcp-server:
+	@echo "🔌 Starting MCP Server (HTTP on port 9000)..."
+	cd backend && API_BASE=http://localhost:8000 fastmcp run app/mcp_server.py:mcp --transport http --port 9000
+
+.PHONY: mcp-dev
+mcp-dev:
+	@echo "🧪 Starting MCP Dev Server with Inspector..."
+	cd backend && API_BASE=http://localhost:8000 fastmcp dev app/mcp_server.py:mcp
 

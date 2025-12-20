@@ -1,0 +1,37 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "mcp-server.fullname" . }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      app: {{ include "mcp-server.name" . }}
+  template:
+    metadata:
+      labels:
+        app: {{ include "mcp-server.name" . }}
+    spec:
+      containers:
+        - name: mcp-server
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["fastmcp"]
+          args: ["run", "app/mcp_server.py:mcp", "--transport", "sse", "--port", "9000", "--host", "0.0.0.0"]
+          env:
+            - name: API_BASE
+              value: {{ .Values.env.API_BASE | quote }}
+          ports:
+            - containerPort: 9000
+          readinessProbe:
+            httpGet:
+              path: /sse
+              port: 9000
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /sse
+              port: 9000
+            initialDelaySeconds: 15
+            periodSeconds: 20

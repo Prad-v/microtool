@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import get_db
 from app.schemas.workflows import (
     WorkflowDefinitionCreate,
+    WorkflowDefinitionUpdate,
     WorkflowDefinitionOut,
     WorkflowVersionCreate,
     WorkflowVersionOut,
@@ -27,6 +28,8 @@ async def list_workflows(db: AsyncSession = Depends(get_db)) -> List[WorkflowDef
             owner_team=item.owner_team,
             risk_tier=item.risk_tier,
             tags=item.tags.split(",") if item.tags else [],
+            script_id=item.script_id,
+            script_name=item.script.name if item.script else None,
             created_at=item.created_at,
             created_by=item.created_by,
         )
@@ -47,10 +50,12 @@ async def create_workflow(
             owner_team=payload.owner_team,
             risk_tier=payload.risk_tier,
             tags=payload.tags,
+            script_id=payload.script_id,
             created_by=None,
         )
         await db.commit()
-        await db.refresh(definition)
+        # Re-fetch with script relationship loaded
+        definition = await crud_workflows.get_definition(db, definition.id)
     except ValueError as exc:
         await db.rollback()
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -62,6 +67,8 @@ async def create_workflow(
         owner_team=definition.owner_team,
         risk_tier=definition.risk_tier,
         tags=definition.tags.split(",") if definition.tags else [],
+        script_id=definition.script_id,
+        script_name=definition.script.name if definition.script else None,
         created_at=definition.created_at,
         created_by=definition.created_by,
     )
@@ -80,6 +87,44 @@ async def get_workflow(definition_id: UUID, db: AsyncSession = Depends(get_db)) 
         owner_team=definition.owner_team,
         risk_tier=definition.risk_tier,
         tags=definition.tags.split(",") if definition.tags else [],
+        script_id=definition.script_id,
+        script_name=definition.script.name if definition.script else None,
+        created_at=definition.created_at,
+        created_by=definition.created_by,
+    )
+
+
+@router.put("/{definition_id}", response_model=WorkflowDefinitionOut)
+async def update_workflow(
+    definition_id: UUID,
+    payload: WorkflowDefinitionUpdate,
+    db: AsyncSession = Depends(get_db),
+) -> WorkflowDefinitionOut:
+    try:
+        definition = await crud_workflows.update_definition(
+            db,
+            definition_id=definition_id,
+            description=payload.description,
+            risk_tier=payload.risk_tier,
+            tags=payload.tags,
+            script_id=payload.script_id,
+        )
+        await db.commit()
+        # Re-fetch with script relationship loaded
+        definition = await crud_workflows.get_definition(db, definition_id)
+    except ValueError as exc:
+        await db.rollback()
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    return WorkflowDefinitionOut(
+        id=definition.id,
+        name=definition.name,
+        description=definition.description,
+        owner_team=definition.owner_team,
+        risk_tier=definition.risk_tier,
+        tags=definition.tags.split(",") if definition.tags else [],
+        script_id=definition.script_id,
+        script_name=definition.script.name if definition.script else None,
         created_at=definition.created_at,
         created_by=definition.created_by,
     )
